@@ -3,6 +3,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.parse
 import urllib.request
 
@@ -42,16 +43,20 @@ def scan():
     return found
 
 
-def notify(text, link=None):
+def notify(text, link=None, times=3, gap=20):
+    """Sends the alert several times (urgent priority) so it is hard to miss."""
     topic = os.environ.get("NTFY_TOPIC", "").strip()
     if not topic:
         print("NTFY_TOPIC secret is missing - alert not sent:\n" + text)
         return
-    headers = {"Tags": "red_circle"}
+    headers = {"Tags": "rotating_light", "Priority": "urgent"}
     if link:
         headers["Click"] = link
-    req = urllib.request.Request(f"https://ntfy.sh/{topic}", data=text.encode("utf-8"), headers=headers)
-    urllib.request.urlopen(req, timeout=20)
+    for i in range(times):
+        req = urllib.request.Request(f"https://ntfy.sh/{topic}", data=text.encode("utf-8"), headers=headers)
+        urllib.request.urlopen(req, timeout=20)
+        if i < times - 1:
+            time.sleep(gap)
 
 
 def main():
@@ -70,9 +75,10 @@ def main():
         # Probably the site renamed many links - send one summary instead of a flood
         notify(f"החנות של אולטראס הפועל השתנתה: {len(new)} מוצרים חדשים/שונו\n{BASE}/shop", f"{BASE}/shop")
     else:
+        times = 3 if len(new) <= 3 else 1  # stay within the 5-minute job limit
         for slug in new:
             link = f"{BASE}/product-page/{urllib.parse.quote(slug)}"
-            notify(f"מוצר חדש בחנות אולטראס הפועל: {slug.replace('-', ' ')}\n{link}", link)
+            notify(f"מוצר חדש בחנות אולטראס הפועל: {slug.replace('-', ' ')}\n{link}", link, times)
 
     if new:
         with open(STATE_FILE, "w", encoding="utf-8") as f:
